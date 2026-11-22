@@ -1,0 +1,68 @@
+# Fault scenarios on a local four-validator chain (see tools/faultnet/faultnet.sh).
+#
+# What it checks: one validator is stopped while the other three keep producing, then started
+# again. The run fails if any node panics, if a shard stops advancing, or if the restarted
+# validator does not reach the tip and hold it. A clean start never exercises this path; the
+# mainnet halt of 2026-11-21 lived in it.
+#
+# When it runs: on pull requests (a compose or config change must not break recovery), once a
+# day against the newest published image (a release is tested before operators upgrade), and
+# by hand with a chosen image and outage length.
+name: Fault scenarios
+
+on:
+  pull_request:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+    inputs:
+      image:
+        description: "Node image to test"
+        default: "farcasterorg/hypersnap:latest"
+      down_sec:
+        description: "Seconds the validator stays stopped"
+        default: "300"
+      watch_sec:
+        description: "Seconds to watch after it starts"
+        default: "600"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lagging-validator:
+    name: Validator stops, returns, takes proposer turns
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      HYPERSNAP_IMAGE: ${{ inputs.image || 'farcasterorg/hypersnap:latest' }}
+      FAULT_DOWN_SEC: ${{ inputs.down_sec || '300' }}
+      FAULT_WATCH_SEC: ${{ inputs.watch_sec || '600' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image under test
+        run: docker pull "$HYPERSNAP_IMAGE" && docker image inspect --format '{{index .RepoDigests 0}}' "$HYPERSNAP_IMAGE"
+      - name: Start four validators
+        run: tools/faultnet/faultnet.sh up && tools/faultnet/faultnet.sh wait
+      - name: Stop one, wait, start it, watch
+        run: tools/faultnet/faultnet.sh lag "" "$FAULT_DOWN_SEC" "$FAULT_WATCH_SEC"
+      - name: State and panics
+        if: always()
+        run: |
+          tools/faultnet/faultnet.sh status || true
+          tools/faultnet/faultnet.sh panics || true
+      - name: Save node logs
+        if: failure()
+        run: |
+          mkdir -p fault-logs
+          for n in v0 v1 v2 v3; do tools/faultnet/faultnet.sh logs "$n" --no-log-prefix --tail 4000 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' > "fault-logs/$n.log" || true; done
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: fault-logs
+          path: fault-logs
+          retention-days: 14
