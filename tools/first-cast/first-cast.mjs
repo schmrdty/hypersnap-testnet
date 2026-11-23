@@ -25,12 +25,19 @@
 // Usage:
 //   HYPERSNAP_CUSTODY_PRIVATE_KEY=<hex> node first-cast.mjs --node https://hst0.schmidtiest.xyz [--text "hello"] [--signer <hex> | --signer-file <path> | --new-signer]
 //   node first-cast.mjs --dry-run      (no network: builds both messages with a throwaway custody key and verifies every signature)
+//   node first-cast.mjs --print-only --fid <n> --signer-file <path> [--text "..."] [--with-key-add]
+//                                      (no network: signs and prints one JSON line with the cast, and the KEY_ADD when
+//                                      asked, as base64 protobuf bytes. For setups where another machine does the posting:
+//                                      POST each to /v1/submitMessage as application/octet-stream. The signer file is
+//                                      read when it exists and created when it does not. --with-key-add needs the custody key.)
+//   HYPERSNAP_CUSTODY_PRIVATE_KEY=<hex> node first-cast.mjs --print-address   (no network: the custody address only)
 import { privateKeyToAccount } from "viem/accounts";
 import { encodeAbiParameters, hashTypedData, recoverTypedDataAddress, toHex } from "viem";
 import * as ed from "@noble/ed25519";
 import { sha512 } from "@noble/hashes/sha512";
 import { blake3 } from "@noble/hashes/blake3";
 import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import protobuf from "protobufjs";
 
 ed.etc.sha512Sync = (...m) => sha512(ed.etc.concatBytes(...m));
@@ -122,6 +129,8 @@ const Message = root.lookupType("Message");
 
 const args = Object.fromEntries(process.argv.slice(2).map((a, i, all) => (a.startsWith("--") ? [a.slice(2), all[i + 1]?.startsWith("--") || all[i + 1] === undefined ? true : all[i + 1]] : [])).filter((x) => x.length));
 const dryRun = args["dry-run"] === true;
+const printOnly = args["print-only"] === true;
+const printAddress = args["print-address"] === true;
 const nodeUrl = (args.node ?? "").replace(/\/$/, "");
 const text = typeof args.text === "string" ? args.text : `first cast from a native testnet account, ${new Date().toISOString()}`;
 const hex = (u8) => Buffer.from(u8).toString("hex");
@@ -133,11 +142,20 @@ const die = (m) => {
   process.exit(1);
 };
 
-const custodyHex = dryRun ? hex(randomBytes(32)) : process.env.HYPERSNAP_CUSTODY_PRIVATE_KEY;
+// A cast alone is signed by the signer key, so --print-only without --with-key-add needs no custody key.
+const needsCustody = !dryRun && !(printOnly && args["with-key-add"] !== true);
+const custodyHex = needsCustody ? process.env.HYPERSNAP_CUSTODY_PRIVATE_KEY : hex(randomBytes(32));
 if (!custodyHex) die("HYPERSNAP_CUSTODY_PRIVATE_KEY is not set");
-if (!dryRun && !nodeUrl) die("--node https://host is required (or --dry-run)");
+if (!dryRun && !printOnly && !printAddress && !nodeUrl) die("--node https://host is required (or --dry-run, --print-only, --print-address)");
+if (Buffer.byteLength(text, "utf8") > 320) die(`the text is ${Buffer.byteLength(text, "utf8")} bytes; a cast holds 320`);
 const custody = privateKeyToAccount(`0x${custodyHex.replace(/^0x/, "")}`);
-const signerPriv = typeof args.signer === "string" ? fromHex(args.signer) : ed.utils.randomPrivateKey();
+if (printAddress) {
+  process.stdout.write(`${JSON.stringify({ custody: custody.address })}\n`);
+  process.exit(0);
+}
+const printSignerFile = printOnly && typeof args["signer-file"] === "string" ? args["signer-file"] : null;
+const storedSigner = printSignerFile && typeof args.signer !== "string" && existsSync(printSignerFile) ? readFileSync(printSignerFile, "utf8").trim() : null;
+const signerPriv = typeof args.signer === "string" ? fromHex(args.signer) : storedSigner ? fromHex(storedSigner) : ed.utils.randomPrivateKey();
 const signerPub = ed.getPublicKey(signerPriv);
 
 async function api(path, init) {
@@ -209,6 +227,27 @@ if (dryRun) {
   log("  cast bytes", c.bytes.length, "ok", okCast);
   log("  key_add typed-data hash", hashTypedData({ domain: KEY_DOMAIN, types: KEY_ADD_TYPES, primaryType: "KeyAdd", message: { fid: BigInt(fid), key: toHex(signerPub), keyType: 1, scopes: SCOPES, ttl: TTL_SECONDS, nonce: 1, deadline: k.deadline } }).slice(0, 18) + "...");
   process.exit(okEd && okHash && okCast && recovered === custody.address && recovered2 === custody.address ? 0 : 2);
+}
+
+if (printOnly) {
+  const fid = Number(args.fid);
+  if (!Number.isSafeInteger(fid) || fid <= 0) die("--print-only needs --fid <number>");
+  if (typeof args.signer !== "string" && !storedSigner) {
+    if (!printSignerFile) die("--print-only needs --signer <hex> or --signer-file <path>");
+    writeFileSync(printSignerFile, `${hex(signerPriv)}\n`, { mode: 0o600 });
+  }
+  const out = { fid, signer: hex(signerPub), text };
+  if (args["with-key-add"] === true) {
+    const k = await buildKeyAdd(fid);
+    out.custody = custody.address;
+    out.keyAdd = Buffer.from(k.bytes).toString("base64");
+    out.keyAddHash = hex(k.hash);
+  }
+  const c = buildCast(fid);
+  out.cast = Buffer.from(c.bytes).toString("base64");
+  out.castHash = hex(c.hash);
+  process.stdout.write(`${JSON.stringify(out)}\n`);
+  process.exit(0);
 }
 
 // 1. FID for this custody address.

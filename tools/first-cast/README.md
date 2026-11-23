@@ -56,3 +56,13 @@ docker run --rm -e HYPERSNAP_CUSTODY_PRIVATE_KEY -v "$PWD":/w -w /w node:22 sh -
 | `ttl` | 1 second to 90 days; the key expires on a sliding window |
 | `deadline` | Farcaster epoch seconds, at or after the message timestamp |
 | `network` | 2 (Testnet); a testnet node accepts any network value, mainnet accepts only 1 |
+
+## Signing without posting
+
+`--print-only --fid <n> --signer-file <path> [--text "..."] [--with-key-add]` touches no
+network. It signs and prints one JSON line with the cast, and the KEY_ADD when asked, as
+base64 protobuf bytes, for setups where another machine does the posting: POST each to
+`/v1/submitMessage` as `application/octet-stream`. The signer file is read when it exists
+and created (mode 600) when it does not. A cast alone needs no custody key; `--with-key-add`
+does. `--print-address` prints only the custody address for the key in the environment.
+Text over 320 bytes is refused before anything is signed.
