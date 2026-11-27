@@ -37,6 +37,16 @@
 #                                        start it, watch <watch> seconds (default 600). Fails on a
 #                                        panic in any node, a shard that stops advancing on the
 #                                        others, or the node not reaching the tip in time
+#   tools/faultnet/faultnet.sh upgrade [image] [sec]    move the running validators to <image> (default :latest) one at a
+#                                        time: recreate one, wait up to <sec> seconds (default 300) for it to
+#                                        report a new version, reach the tip, and for every node's heights to
+#                                        grow, then the next. Fails on a panic, an exit, or a chain that does
+#                                        not resume. Start the chain on the old image first:
+#                                        HYPERSNAP_IMAGE=farcasterorg/hypersnap:0.17.15 faultnet.sh up
+#   tools/faultnet/faultnet.sh ci-upgrade               reset, up on FAULT_FROM_IMAGE, wait, upgrade to FAULT_TO_IMAGE
+#                                        (default :latest), then down. FAULTNET_VALIDATORS=2 rehearses a
+#                                        two-validator set, where the chain halts during each recreate and
+#                                        must resume after it
 #   tools/faultnet/faultnet.sh panics                   panic lines from every node's log, with the lines before
 #   tools/faultnet/faultnet.sh ci                       up, wait, lag with FAULT_DOWN_SEC / FAULT_WATCH_SEC, then down
 #   tools/faultnet/faultnet.sh logs [node] [args]       docker compose logs for one node
@@ -54,6 +64,8 @@ TOLERANCE=5 # blocks a node may trail the tip and still count as caught up
 ip_of() { echo "10.78.0.$((10 + $1))"; }
 api_of() { echo $((15381 + 1000 * $1)); }
 nodes() { for i in $(seq 0 $((N - 1))); do echo "v$i"; done; }
+# A node's image: the one `upgrade` moved it to (kept in .faultnet/image-<node>), or the default.
+image_of() { [ -f "$D/image-$1" ] && cat "$D/image-$1" || echo "$IMAGE"; }
 idx() { echo "${1#v}"; }
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "missing: $1" >&2; exit 1; }; }
@@ -90,7 +102,7 @@ node_service() { # $1 = name
   local n="$1" i; i="$(idx "$1")"
   cat <<SVC
   $n:
-    image: $IMAGE
+    image: $(image_of "$n")
     init: true
     # No restart policy on purpose: a node that exits must stay exited so the scenario sees it.
     environment:
@@ -144,10 +156,12 @@ node_service() { # $1 = name
     networks:
       faultnet:
         ipv4_address: $(ip_of "$i")
+    # Same open-files limit as the testnet compose files (upstream d78a667), so a rehearsal
+    # runs the node under the limits it gets in production.
     ulimits:
       nofile:
-        soft: 65535
-        hard: 65535
+        soft: 1048576
+        hard: 1048576
 SVC
 }
 
@@ -286,20 +300,82 @@ lag() { # $1 node, $2 seconds down, $3 seconds to watch after the start
   return 1
 }
 
+version_of() { info "$(api_of "$(idx "$1")")" 2>/dev/null | python3 -c 'import sys,json; print(json.load(sys.stdin).get("version") or "")' 2>/dev/null || true; }
+
+# Rolling upgrade: the procedure an operator runs on a live set, on a throwaway chain. Each
+# validator is recreated on the new image over the database the old image wrote. With four
+# validators the other three keep producing; with two the chain halts during each recreate,
+# which is the live testnet's case while its set has two keys, and must resume afterwards.
+upgrade() { # $1 image to move to, $2 seconds allowed per node
+  local to="${1:-farcasterorg/hypersnap:latest}" per="${2:-300}" n o ref t0 started was v0 v1 tip0 m left ok lagged h r i p
+  t0="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  docker pull -q "$to" >/dev/null
+  for n in $(nodes); do
+    ref="v0"; [ "$n" = "v0" ] && ref="v1"
+    was="$(image_of "$n")"; v0="$(version_of "$n")"
+    [ -n "$v0" ] || { echo "FAIL: $n was not answering before its upgrade" >&2; status >&2; return 1; }
+    tip0=0; for o in $(nodes); do m="$(minh "$o")"; [ "$m" -gt "$tip0" ] && tip0="$m"; done
+    echo "$to" > "$D/image-$n"; render
+    started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "[$(date -u +%H:%M:%S)] $n: version $v0 on $was, recreating it on $to (highest lowest-shard height $tip0)"
+    dc up -d --no-deps "$n" >/dev/null 2>&1
+    left="$per"; ok=0
+    while [ "$left" -gt 0 ]; do
+      sleep 5 # the new image opens the old database and rejoins here
+      left=$(( left - 5 ))
+      [ "$(docker inspect --format '{{.State.Status}}' "$PROJECT-$n-1" 2>/dev/null)" = "running" ] || { echo "FAIL: $n exited after being recreated on $to" >&2; dc logs --no-log-prefix --tail 30 "$n" >&2; return 1; }
+      for o in $(nodes); do
+        # A recreated container has a new log, so every node is read from the start of the run.
+        p="$(panics_of "$o" "$t0")"
+        [ -z "$p" ] || { echo "FAIL: panic on $o during the upgrade of $n:" >&2; echo "$p" | cut -c1-300 >&2; status >&2; return 1; }
+      done
+      v1="$(version_of "$n")"; h="$(heights "$n")"; r="$(heights "$ref")"
+      [ -n "$v1" ] && [ -n "$h" ] && [ -n "$r" ] || continue
+      lagged=0
+      for i in 1 2 3; do [ $(( $(echo "$r" | cut -d' ' -f"$i") - $(echo "$h" | cut -d' ' -f"$i") )) -le "$TOLERANCE" ] || lagged=1; done
+      for o in $(nodes); do [ "$(minh "$o")" -ge $(( tip0 + 5 )) ] || lagged=1; done
+      [ "$lagged" = 0 ] && { ok=1; break; }
+    done
+    [ "$ok" = 1 ] || { echo "FAIL: after ${per}s $n is not at the tip, or the chain did not move 5 blocks past $tip0 ($n at: ${h:-no answer}, $ref at: ${r:-no answer})" >&2; status >&2; return 1; }
+    [ "$was" = "$to" ] || [ "$v1" != "$v0" ] || { echo "FAIL: $n still reports version $v0 after moving from $was to $to" >&2; return 1; }
+    echo "[$(date -u +%H:%M:%S)] $n: now version $v1, at $h, every node past $(( tip0 + 5 ))"
+  done
+  sleep 30 # a few full proposer rotations with every validator on the new image
+  for o in $(nodes); do
+    p="$(panics_of "$o" "$t0")"
+    [ -z "$p" ] || { echo "FAIL: panic on $o after the last upgrade:" >&2; echo "$p" | cut -c1-300 >&2; return 1; }
+  done
+  wait_flow >/dev/null || { echo "FAIL: blocks stopped after the last upgrade" >&2; status >&2; return 1; }
+  echo "[$(date -u +%H:%M:%S)] PASS: all $N validators moved to $to one at a time; blocks flowing, no panic"
+}
+
 case "${1:-}" in
   up)
     need docker; need openssl; need curl; need python3
     docker compose version >/dev/null 2>&1 || { echo "missing: docker compose plugin" >&2; exit 1; }
-    [ "$N" -ge 4 ] || { echo "FAULTNET_VALIDATORS must be 4 or more: with fewer, stopping one validator halts the chain" >&2; exit 1; }
+    [ "$N" -ge 2 ] || { echo "FAULTNET_VALIDATORS must be 2 or more" >&2; exit 1; }
     mkdir -p "$D"
     ensure_keys
+    # Record the image each node starts on, so a later `upgrade` in another shell knows what it moved from.
+    for n in $(nodes); do [ -f "$D/image-$n" ] || echo "$IMAGE" > "$D/image-$n"; done
     render
     dc up -d
     echo "started $N validators. API on loopback: $(for n in $(nodes); do printf '%s http://127.0.0.1:%s  ' "$n" "$(api_of "$(idx "$n")")"; done)"
     ;;
   status) status ;;
   wait) wait_flow ;;
-  lag) lag "${2:-}" "${3:-}" "${4:-}" ;;
+  lag)
+    [ "$N" -ge 4 ] || { echo "lag needs FAULTNET_VALIDATORS of 4 or more: with fewer, stopping one validator halts the chain" >&2; exit 1; }
+    lag "${2:-}" "${3:-}" "${4:-}" ;;
+  upgrade) upgrade "${2:-}" "${3:-}" ;;
+  ci-upgrade)
+    : "${FAULT_FROM_IMAGE:?set FAULT_FROM_IMAGE to the image the chain starts on, for example farcasterorg/hypersnap:0.17.15}"
+    "$0" reset >/dev/null 2>&1 || true
+    HYPERSNAP_IMAGE="$FAULT_FROM_IMAGE" "$0" up && "$0" wait && rc=0 && { "$0" upgrade "${FAULT_TO_IMAGE:-farcasterorg/hypersnap:latest}" "${FAULT_UPGRADE_SEC:-300}" || rc=$?; }
+    "$0" status || true
+    "$0" down >/dev/null 2>&1 || true
+    exit "${rc:-1}"
+    ;;
   panics) for n in $(nodes); do p="$(panics_of "$n" "1970-01-01T00:00:00Z")"; [ -z "$p" ] && echo "$n: none" || { echo "$n:"; echo "$p" | cut -c1-300; }; done ;;
   ci)
     "$0" up && "$0" wait && rc=0 && { "$0" lag "" "${FAULT_DOWN_SEC:-600}" "${FAULT_WATCH_SEC:-600}" || rc=$?; }
@@ -316,5 +392,5 @@ case "${1:-}" in
       docker run --rm -v "$D":/w --entrypoint /bin/bash "$IMAGE" -c 'rm -rf /w/rocks-v*'
     fi
     rm -rf "$D"; echo "removed $D" ;;
-  *) sed -n 2,34p "$0"; exit 2 ;;
+  *) sed -n '2,/^set -euo pipefail/p' "$0" | sed '$d'; exit 2 ;;
 esac
