@@ -78,6 +78,15 @@ services:
       statsd:
         condition: service_started
     restart: always
+    # Log limits. Without them Docker keeps one file per container for ever: a testnet node
+    # writes about 3 GB a day, which filled 27 GB per validator in eight days on the first
+    # server. Five files of 200 MB hold several hours, enough to read back an incident.
+    # Changing these needs `docker compose up -d` (a recreate); `restart` does not apply them.
+    logging:
+      driver: json-file
+      options:
+        max-size: "200m"
+        max-file: "5"
     ports:
       - "3381:3381/tcp"
       - "3382:3382/udp"
@@ -87,10 +96,13 @@ services:
       - ./validators.testnet.toml:/app/validators.toml:ro
     networks:
       - hypersnap
+    # Open-files limit as upstream set it in commit d78a667 (farcasterorg/hypersnap, 0.17.21):
+    # at 65535 the snapshot handles used up the limit, and then the node could not open
+    # sockets either. Changing it needs `docker compose up -d` (a recreate), like the log limits.
     ulimits:
       nofile:
-        soft: 65535
-        hard: 65535
+        soft: 1048576
+        hard: 1048576
 
   statsd:
     image: graphiteapp/graphite-statsd:1.1.10-5
