@@ -1,0 +1,11 @@
+[Unit]
+Description=Check hourly for a new Hypersnap nightly
+
+[Timer]
+OnCalendar=hourly
+# Spread the pull so hosts that follow nightly do not all hit Docker Hub at :00.
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -63,8 +63,9 @@ floor((N-1)/3) may be offline at once. 1 validator tolerates 0, 4 tolerate 1,
 
 The testnet follows upstream's nightly channel, `farcasterorg/hypersnap:nightly-latest` (built
 from upstream main), since 2026-11-29. Because the compose files set `pull_policy: always`,
-any `docker compose up -d` moves the node to the newest nightly. Routine upgrade, from the repo
-directory:
+any `docker compose up -d` moves the node to the newest nightly. `tools/nightly-follow` does
+this on a timer, one node at a time with a rollback on failure (the genesis host runs it since
+2026-11-29). Routine upgrade by hand, from the repo directory:
 
 ```
 docker compose pull hypersnap && docker compose up -d && sleep 60 && ./join.sh status

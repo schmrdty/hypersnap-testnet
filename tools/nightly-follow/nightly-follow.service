@@ -1,0 +1,12 @@
+[Unit]
+Description=Move Hypersnap testnet nodes to the newest nightly, one at a time
+Documentation=https://github.com/schmrdty/hypersnap-testnet/tree/main/tools/nightly-follow
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/nightly-follow.sh
+# Three nodes at up to 300 s each, a rollback, and the pull fit well inside this.
+TimeoutStartSec=45min
