@@ -35,7 +35,7 @@ validator set, releases and resets.
 | Gossip topics | Hypersnap topics from block 1 (`[gossip.topic_cutovers]` all 0) |
 | Discovery | `[gossip.discovery]` enabled, seeds listed in the network file; seeding grants nothing |
 | Snapshots | none; nodes sync from block 1 (under a minute at current size) |
-| Image | `farcasterorg/hypersnap:latest` (stable) |
+| Image | `farcasterorg/hypersnap:nightly-latest` (upstream nightly channel, since 2026-11-29) |
 | Network file | `validators.testnet.toml`, appended to every node's config at start |
 | Public API | https://hst0.schmidtiest.xyz and https://hst1.schmidtiest.xyz |
 | Health page | https://snapdiff.schmidtiest.xyz/?net=testnet |
@@ -69,9 +69,11 @@ Read nodes are on the network as soon as they sync.
 
 ### Releases
 
-The testnet tracks the stable `latest` tag. A nightly window is announced in this
-repo with a start, the image tag, and an end; after the end every node returns to
-`latest`. Operators who miss a window are told, not removed.
+The testnet follows upstream's nightly channel, `nightly-latest` (built from upstream
+main), so upstream changes run here before they reach the stable `latest` tag. When a
+new nightly is published, the read node upgrades first, then the validators one at a
+time, so the chain never loses more than one validator at once. Operators who fall
+behind are told, not removed.
 
 ### Resets
 

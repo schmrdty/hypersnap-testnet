@@ -2,7 +2,7 @@
 
 Hypersnap testnet is up.
 
-What it is: a Hypersnap chain with fc_network Testnet, three shards like mainnet, 1 s blocks, genesis 2026-11-17 (second genesis; the first one taught us a bug, farcasterorg/hypersnap issue 88). Accounts are native (custody proof of work, no contract, no fnames). First native FID: 4294967296. Code is upstream farcasterorg/hypersnap:latest, unchanged. No value, resettable with 7 days notice.
+What it is: a Hypersnap chain with fc_network Testnet, three shards like mainnet, 1 s blocks, genesis 2026-11-17 (second genesis; the first one taught us a bug, farcasterorg/hypersnap issue 88). Accounts are native (custody proof of work, no contract, no fnames). First native FID: 4294967296. Code is upstream farcasterorg/hypersnap:nightly-latest (the nightly channel), unchanged. No value, resettable with 7 days notice.
 
 What exists today: two validators (testnet-0, testnet-1), both mine, on one server. Public API: https://hst0.schmidtiest.xyz/v1/info. Health page: https://snapdiff.schmidtiest.xyz/?net=testnet
 
@@ -15,6 +15,6 @@ How to join, about ten minutes:
 2. Two minutes later: ./join.sh status. Shards 0, 1, 2 should be climbing. The rehearsal read node synced the whole chain in under a minute.
 3. Open an operator issue from the repo template: public IP, peer id, and for validators the consensus PUBLIC key the script printed. Never post the private key, the .env or the .pem.
 
-What happens next: read nodes are live as soon as they sync. Validators are added in batches: one pull request to validators.testnet.toml with an effective height announced 48 hours ahead, everyone pulls and restarts before it. First batch goes in when two candidates have filed. Testnet tracks the stable latest tag; nightly test windows get announced with a start, a tag and an end.
+What happens next: read nodes are live as soon as they sync. Validators are added in batches: one pull request to validators.testnet.toml with an effective height announced 48 hours ahead, everyone pulls and restarts before it. First batch goes in when two candidates have filed. Testnet follows upstream's nightly-latest image, so changes run here before they reach mainnet's stable tag.
 
 Full RFC: https://github.com/schmrdty/hypersnap-testnet/issues/1. Runbook in the repo. Questions here or in the repo issues.

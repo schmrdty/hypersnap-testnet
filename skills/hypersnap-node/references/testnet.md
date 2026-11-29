@@ -11,7 +11,7 @@ https://hst0.schmidtiest.xyz. Health page: https://snapdiff.schmidtiest.xyz/?net
 ## What the testnet is
 
 `fc_network = Testnet`, three shards like mainnet, 1 s blocks, image
-`farcasterorg/hypersnap:latest`. Accounts are native: a custody proof of work
+`farcasterorg/hypersnap:nightly-latest` (upstream's nightly channel, since 2026-11-29). Accounts are native: a custody proof of work
 (`./native_register --network 2` inside the container), no contract, no fnames; FIDs start
 at 4294967296. No snapshots: a node syncs from block 1, in minutes while the chain is
 young. The chain may be reset with notice; nothing on it has value.
