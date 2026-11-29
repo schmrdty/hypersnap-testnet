@@ -297,6 +297,15 @@ This worked only because every node was late by the same amount. In operation,
 nodes restart before the height; a node that is late while others are on time is
 the halt case seen on the first chain.
 
+Consequence found 2026-11-29: a new node syncing from genesis stopped at 7699 with
+"Block contained signatures from unexpected signers". The stored commits carry
+testnet-2's signature on all three shards through 8042 (two signatures from 8043),
+read with `HubService/GetBlocks` and `GetShardChunks` on testnet-2. A syncing node
+checks every commit against the file, so the removal entry now reads
+`effective_at = 8_043`, the height the chain actually used. Lesson: the file must
+describe the chain as it ran; when a change lands late, correct the entry to the
+real switch height before anyone else syncs.
+
 Section F summary for the RFC: key generation to a running read node about 10
 minutes; set change notice used in rehearsal 27 minutes (operation: 48 hours);
 addition and removal both passed without a pause when every node held the new file
@@ -337,5 +346,5 @@ then destroy the VPS at the provider.
 | Native FID registered and cast read back | TESTED end to end with tools/first-cast on the second genesis | 2026-11-17 |
 | Read node reached the tip from block 1 (duration) | under 60 s at 1,259 blocks; under 60 s at 4,393 blocks | 2026-11-17 |
 | Validator added at announced height | TESTED (second genesis, height 6000, no pause) | 2026-11-17 |
-| Validator removed at announced height | TESTED (height 7700; restarts were late but consistent) | 2026-11-17 |
+| Validator removed at announced height | TESTED (announced 7700; restarts were late, the chain switched at 8043, file corrected 2026-11-29) | 2026-11-17 |
 | snapdiff shows `hypersnap-testnet` | TESTED: Testnet tab, both validators, stalls recorded during the halt | 2026-11-17 |

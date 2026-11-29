@@ -43,10 +43,16 @@ validator_public_keys = [
 ]
 
 # Removed testnet-2 (d0383e...) on all shards: rehearsal of validator removal,
-# 2026-11-17. Announced at height 6179, effective at 7700. testnet-2 stays on the
-# network as a read node and keeps its seed entry.
+# 2026-11-17. testnet-2 stays on the network as a read node and keeps its seed entry.
+# effective_at is the height the chain actually switched, not the announced one:
+# announced for 7700, but the nodes were restarted late (about 8084) and kept signing
+# with three keys until then. The stored commits on shards 0, 1 and 2 carry testnet-2's
+# signature through 8042 and two signatures from 8043. A node syncing from genesis
+# checks each commit against this file, so the entry must match the chain; with 7700
+# every new node stopped at 7699 ("signatures from unexpected signers"). Corrected
+# 2026-11-29.
 [[consensus.validator_sets]]
-effective_at = 7_700
+effective_at = 8_043
 shard_ids = [ 0, 1, 2 ]
 validator_public_keys = [
   "0796d669192621a54f6ae2625e3bdd60608261b4ebdf84dfbcf2b6457ab73636",
