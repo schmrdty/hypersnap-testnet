@@ -8,7 +8,7 @@ Until then treat each step as a draft.
 
 | Item | Value |
 |---|---|
-| Protocol | Hypersnap (farcasterorg/hypersnap), image `farcasterorg/hypersnap:latest` |
+| Protocol | Hypersnap (farcasterorg/hypersnap), image `farcasterorg/hypersnap:nightly-latest` (upstream nightly channel) |
 | `fc_network` | `Testnet` (FarcasterNetwork value 2); messages must be signed for network 2 |
 | Shards | 0 (block shard), 1 and 2 (data shards), same layout as mainnet |
 | Accounts | Native registration from block 1: an account is created with a custody proof of work, no contract, FIDs start at 2^32 |
@@ -61,7 +61,10 @@ floor((N-1)/3) may be offline at once. 1 validator tolerates 0, 4 tolerate 1,
 
 ## 5. Upgrades
 
-The testnet tracks the stable `latest` tag. Routine upgrade, from the repo directory:
+The testnet follows upstream's nightly channel, `farcasterorg/hypersnap:nightly-latest` (built
+from upstream main), since 2026-11-29. Because the compose files set `pull_policy: always`,
+any `docker compose up -d` moves the node to the newest nightly. Routine upgrade, from the repo
+directory:
 
 ```
 docker compose pull hypersnap && docker compose up -d && sleep 60 && ./join.sh status

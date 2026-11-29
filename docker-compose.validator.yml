@@ -15,7 +15,11 @@
 #   snapshot loading off (the chain starts at block 1 and is small), api on.
 services:
   hypersnap:
-    image: farcasterorg/hypersnap:latest
+    # Upstream's nightly channel (built from farcasterorg/hypersnap main, the tag upstream's
+    # docker-compose.nightly.yml uses). The testnet follows it since 2026-11-29 so upstream
+    # changes run here before they reach the stable `latest` tag mainnet nodes use. With
+    # pull_policy always, every `docker compose up -d` moves the node to the newest nightly.
+    image: farcasterorg/hypersnap:nightly-latest
     pull_policy: always
     init: true
     environment:
