@@ -18,6 +18,7 @@
 #   0796d669192621a54f6ae2625e3bdd60608261b4ebdf84dfbcf2b6457ab73636  - testnet-0 (genesis validator, dedicated server)
 #   92927a67bacafb1782e2f4e58c2fd904dcdecfdb93db1abd7e1fc532cec33d63  - testnet-1 (second genesis validator, same server, port 4382)
 #   d0383eb4675259a972f695d11c794d0a04da3bb72654e00b0616a33969b7c04d  - testnet-2 (set-change rehearsal, same server, port 5382)
+#   0f215030c19724e255338887d34d24cb83211c9b34f37a6208cb3b8d73f18a1a  - testnet-3 (first outside operator, own host)
 
 # Genesis validator set (regenesis 2026-11-17, second genesis): two validators on all
 # shards from height 0. Two are needed so that block 1 is validated by a peer: a lone
@@ -59,6 +60,19 @@ validator_public_keys = [
   "92927a67bacafb1782e2f4e58c2fd904dcdecfdb93db1abd7e1fc532cec33d63",
 ]
 
+# Added testnet-3 (0f2150...) on all shards: the first validator on its own host, run by
+# an outside operator. Announced 2026-11-29 at height 1_051_434, effective at 1_225_000
+# (48 hours of 1 s blocks). Three validators tolerate no absent member (floor((3-1)/3) = 0),
+# so from this height any one of the three being down halts the chain.
+[[consensus.validator_sets]]
+effective_at = 1_225_000
+shard_ids = [ 0, 1, 2 ]
+validator_public_keys = [
+  "0796d669192621a54f6ae2625e3bdd60608261b4ebdf84dfbcf2b6457ab73636",
+  "92927a67bacafb1782e2f4e58c2fd904dcdecfdb93db1abd7e1fc532cec33d63",
+  "0f215030c19724e255338887d34d24cb83211c9b34f37a6208cb3b8d73f18a1a",
+]
+
 [gossip.topic_cutovers]
 "0" = 0
 "1" = 0
@@ -83,4 +97,6 @@ bootstrap_peers = [
   "/ip4/93.115.27.5/udp/4382/quic-v1/p2p/12D3KooWKgXEoET55p4ZPwNxANunvCgd1hNzSn8QpEoLvHkvmCwC",
   # testnet-2 (rehearsal node)
   "/ip4/93.115.27.5/udp/5382/quic-v1/p2p/12D3KooWPqAiKeG2EPkFvWWoYL92542ysJZ4xFtSE1gaZYstnMwA",
+  # testnet-3 (outside operator)
+  "/ip4/68.183.249.25/udp/3382/quic-v1/p2p/12D3KooWAqRkG5cWSdkdtyBt33ocYP8VdVpKLZnJzqQF8wurK2oj",
 ]
