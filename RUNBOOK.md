@@ -39,8 +39,11 @@ Port 3383 (gRPC admin) is bound to localhost by the compose files and stays clos
    validators, the consensus PUBLIC key the script printed. Never post the private
    key, the `.env`, or the `.pem`.
 
-A validator whose key is not yet in a validator set runs as a read node until the
-announced height; nothing else changes on your side.
+A validator whose key is not yet in a validator set runs as a read node. When the pull
+request with your key merges, run `git pull && docker compose restart hypersnap` before the
+height. The node decides its role when it starts, from the validators file it has then
+(`is_scheduled_validator` in the Hypersnap source, 0.17.22), so without that restart it
+stays a read node after the height too.
 
 ## 4. Validator set changes
 
@@ -86,8 +89,10 @@ the commit that added testnet-3 (`4c3de2a`, 22:55 UTC), and did not pull again u
 as a read node, and a 3-of-3 set cannot commit without it.
 
 No operator can prove, without being trusted, what file a running node loaded:
-`config.toml`, `/v1/mesh`, and `join.sh status` are all the operator's own report.
-Gossiped contact info carries no hash of the validator schedule (checked 2026-12-02).
+`config.toml` and `join.sh status` are the operator's own report, and gossiped contact info
+carries no hash of the validator schedule. Your own node does see which peers joined the
+consensus channel, and a new validator joins it only after starting with a file that lists
+its key (4.4). That is strong evidence, not proof: modified software could join it anyway.
 Two facts can be checked without trusting anyone, and the rules are built on them:
 
 | Fact | Proof | What it does not prove |
@@ -137,7 +142,7 @@ printf '%s' 'hypersnap-testnet effective_at <height> nonce <nonce>' > challenge.
    stops the batch. The prefix `302a300506032b6570032100` is the fixed DER header of an
    ed25519 public key.
 
-### 4.4 Readiness before the height (self-reported)
+### 4.4 Readiness before the height
 
 After the pull request merges, each member of the new set pulls, restarts, and posts this
 output in its operator issue, from its repo directory:
@@ -147,8 +152,16 @@ git log -1 --format='%h %ci' && docker compose exec hypersnap grep -c "effective
 ```
 
 The commit must be the merge commit or later, and the count must be 1. This is the
-operator's word, not a proof: it catches a pull made before the merge, which is what
-happened on 2026-12-01. The maintainer moves the height later, in a new pull request
+operator's word. For a NEW key, the maintainer also checks from the outside, against a node
+they run:
+
+```
+curl -s https://hst0.schmidtiest.xyz/v1/mesh | python3 -c 'import sys,json; [print(p["consensus_public_key"], any(t["topic"]=="hypersnap/consensus" and t["subscribed"] for t in p["topics"])) for p in json.load(sys.stdin)["peers"]]'
+```
+
+The new key must show `True`. This would have caught the 2026-12-01 halt two days early. It
+says nothing about a key that was in any earlier set, such as testnet-2: those nodes join
+the channel with an old file too. The maintainer moves the height later, in a new pull request
 before the old height, if a member of a set that needs that member for quorum has not posted.
 
 ### 4.5 Participation proof after the height (trustless)
@@ -221,7 +234,7 @@ other operators: below four validators, each one that restarts pauses the chain.
 | Heights stay at 0 on a read node | `docker compose logs hypersnap \| grep -i peer` shows no connections | UDP 3382 is blocked, or `TESTNET_BOOTSTRAP_PEERS` in `.env` is empty. Re-run `./join.sh readnode` after `git pull`. |
 | One shard frozen after a restart, the others move | logs filtered for that shard id | Seen on mainnet 2026-11-16. Upgrade to the current image first; then stop, and report the log lines in an issue. |
 | "activation schedule differs from gossip" at startup | `validators.testnet.toml` edited by hand | Restore the file with `git checkout validators.testnet.toml`. |
-| Node starts as read node although you are a validator | your key is not yet in a set, or `.env` lost `TESTNET_PRIVATE_KEY`, or you changed `.env` or the compose file and only ran `restart` | Wait for the announced height; check `.env`; after any change to `.env` or `docker-compose.yml` run `docker compose up -d` (recreate), `restart` only re-reads `validators.testnet.toml`. |
+| Node starts as read node although you are a validator | your key is not yet in a set, or `.env` lost `TESTNET_PRIVATE_KEY`, or you changed `.env` or the compose file and only ran `restart` | Run `git pull && docker compose restart hypersnap` once your entry is merged; check `.env`; after any change to `.env` or `docker-compose.yml` run `docker compose up -d` (recreate), `restart` only re-reads `validators.testnet.toml`. |
 | Validator misses proposals | clock skew, CPU starvation | `timedatectl` shows NTP synchronized; keep the host for this node only. |
 
 ## 7. Leaving

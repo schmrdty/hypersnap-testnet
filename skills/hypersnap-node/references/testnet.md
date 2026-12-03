@@ -37,7 +37,9 @@ young. The chain may be reset with notice; nothing on it has value.
    a `.pem`.
 
 A validator candidate runs as a read node until a published set change includes its key.
-That can take days; it is the normal state, not a fault.
+That can take days; it is the normal state, not a fault. When the change merges,
+run `git pull && docker compose restart hypersnap`: the node decides its role at startup,
+from the file it has then.
 
 ## Keeping up: the part that matters
 
