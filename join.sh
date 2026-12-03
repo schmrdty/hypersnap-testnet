@@ -62,7 +62,7 @@ case "$ROLE" in
     echo "Consensus PUBLIC key (share this in your operator issue): $pub"
     echo "Private key: in .env and testnet-validator.pem only. Back the .pem up offline. Never post it."
     echo
-    echo "Until your key is in a validator set, this node runs as a read node. Starting it now."
+    echo "Until your key is in a validator set, this node runs as a read node. When your entry is merged, run: git pull && docker compose restart hypersnap. Starting it now."
     docker compose pull hypersnap && docker compose up -d
     ;;
   readnode)
