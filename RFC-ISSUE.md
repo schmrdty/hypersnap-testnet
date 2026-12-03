@@ -2,8 +2,8 @@
 
 ## Summary
 
-A Hypersnap testnet (`fc_network = Testnet`) has been running since 2026-11-17 with two
-validators operated by the author. This RFC proposes running it as a shared operator
+A Hypersnap testnet (`fc_network = Testnet`) has been running since 2026-11-17. It
+started with two validators operated by the author. This RFC proposes running it as a shared operator
 testnet: a place to rehearse node upgrades, validator set changes, native account
 registration and API changes before mainnet. It asks for at least two more validators
 and two read nodes in the first month, and sets the rules for joining, changing the

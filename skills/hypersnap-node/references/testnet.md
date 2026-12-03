@@ -45,7 +45,7 @@ Everything in `references/operations.md` applies. The testnet specifics:
 
 1. **Watch the repository.** Set changes, release windows, and resets are announced as
    issues with a height or a date. Subscribe to the repository's notifications; a
-   validator that misses a set change height stops the chain for everyone.
+   validator that misses a set change height can stop the chain for everyone.
 2. **Set changes.** A change is a new `[[consensus.validator_sets]]` entry in
    `validators.testnet.toml` with a future `effective_at` listing the whole new set, plus a
    discovery seed line for a new node. Before the height, from the checkout:
@@ -57,9 +57,17 @@ Everything in `references/operations.md` applies. The testnet specifics:
    `restart` is enough when only the validators file changed. A node whose `.env` or
    compose also changed (a read node that just got its key) needs `docker compose up -d`,
    or it keeps running as a read node and the set is one signer short at the height.
-3. **Releases.** The testnet runs `latest`. When the maintainers announce a release
-   window, `docker compose pull hypersnap && docker compose up -d`, then `./join.sh status`
-   twice. Compare the version with the other testnet nodes on the health page.
+   Then confirm the running node loaded the entry. This must print 1:
+
+   ```
+   docker compose exec hypersnap grep -c "effective_at = <height>" config.toml
+   ```
+
+   A new validator pulls again after the pull request with its key merges: a clone made
+   before that does not contain its entry.
+3. **Releases.** The testnet follows upstream's nightly channel (`nightly-latest`). To
+   upgrade, `docker compose pull hypersnap && docker compose up -d`, then `./join.sh status`
+   twice. Validators agree a time first and go one at a time. Compare the version with the other testnet nodes on the health page.
 4. **Resets.** A regenesis is announced with a date and a new validators file. On the day:
    `docker compose stop`, remove the RocksDB directory named in the compose
    (`.rocks.testnet`), `git pull`, `docker compose up -d`. The key and peer id survive; the

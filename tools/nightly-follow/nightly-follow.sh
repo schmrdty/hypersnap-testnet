@@ -3,7 +3,7 @@
 # one node at a time. Run by nightly-follow.timer; safe to run by hand.
 #
 # Why one at a time: the testnet halts whenever fewer than two thirds of its validators sign,
-# and with two validators that is any one of them. Recreating them in turn, each only after
+# and with fewer than four validators that is any one of them. Recreating them in turn, each only after
 # the previous one is back at the tip and the chain has moved, keeps the halt to the minute a
 # single validator needs to restart. List read nodes first in NODES so a bad nightly shows up
 # on a node whose failure does not stop the chain.
