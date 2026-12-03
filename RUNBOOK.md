@@ -54,10 +54,149 @@ Every operator, before the height:
 git pull && docker compose restart hypersnap && ./join.sh status
 ```
 
+Then confirm the running node loaded the new entry. Every member of the new set does this
+before every set-change height, and posts the output in its operator issue (4.4):
+
+```
+docker compose exec hypersnap grep -c "effective_at = <height>" config.toml
+```
+
+It must print 1. On 0 or an error the node will miss the height: pull and restart again.
+
+Use `restart` here, not `up -d`. The entrypoint copies the validators file into
+`config.toml` at every start, and `restart` starts the existing container again, so it
+picks up the new file. `up -d` does nothing when the compose file and `.env` are
+unchanged: the container keeps running with the config it started with (seen
+2026-12-02).
+
 A node that misses the height keeps running the old set and stops following the
 chain at that height; the fix is the same command. Quorum math: with N validators,
 floor((N-1)/3) may be offline at once. 1 validator tolerates 0, 4 tolerate 1,
-7 tolerate 2. Until the set has 4 members the chain halts whenever testnet-0 is down.
+7 tolerate 2. The set from 1_225_000 has 3 members, which tolerate 0: any one of
+testnet-0, testnet-1 or testnet-3 down halts the chain. The set from 1_550_000 has 4
+members (testnet-2 back), which tolerate 1. testnet-0, testnet-1 and testnet-2 share one
+server, so that server being down still halts the chain.
+
+### 4.1 Why the proofs below look the way they do
+
+Incident 2026-12-01: the chain halted at 1_224_999 for about 1 hour 28 minutes.
+testnet-3's operator pulled the repo at 21:41 UTC on 2026-11-29, 74 minutes before
+the commit that added testnet-3 (`4c3de2a`, 22:55 UTC), and did not pull again until
+00:12 UTC on 2026-12-02. The node held its key but no set that contained it, so it ran
+as a read node, and a 3-of-3 set cannot commit without it.
+
+No operator can prove, without being trusted, what file a running node loaded:
+`config.toml`, `/v1/mesh`, and `join.sh status` are all the operator's own report.
+Gossiped contact info carries no hash of the validator schedule (checked 2026-12-02).
+Two facts can be checked without trusting anyone, and the rules are built on them:
+
+| Fact | Proof | What it does not prove |
+|---|---|---|
+| The operator holds the private key of the public key they handed in | An ed25519 signature over a fresh challenge (4.3). It reveals nothing about the key | That the node runs with that key, or with the new file |
+| The node is a working validator | Its signatures in the commit certificates of real blocks, checked by your own node against `validators.testnet.toml` (4.5) | Anything before the node is in a set |
+
+### 4.2 Rule: a new member is never needed for quorum at its first height
+
+A batch may add at most floor((N-1)/3) members, where N is the size of the new set,
+so the chain keeps committing if every member added in the batch fails to show up.
+Members added in the batch count as untrusted until 4.5 shows their signatures; a later
+batch may only count on them for quorum after that.
+
+| Current set | New set | Members that may be added |
+|---|---|---|
+| 3 | 4 | 1 |
+| 4 | 5 | 1 |
+| 5 | 7 | 2 (4 straight to 7 would add 3, one too many) |
+
+Reason: with this rule, the 2026-12-01 halt would have been a missing signature instead
+of a stopped chain. The self-reported check in 4.4 catches the mistake early, but only
+the rule makes a missed step harmless.
+
+### 4.3 Key proof at onboarding (trustless)
+
+Status: TESTED 2026-12-02 with a throwaway key (valid signature verified, tampered
+message rejected).
+
+1. The maintainer posts a challenge in the operator issue: the network, the planned
+   `effective_at`, and a random nonce. Make the nonce with `openssl rand -hex 16`.
+2. The operator saves the challenge text exactly as posted (no trailing newline) and, from
+   the repo directory that holds `testnet-validator.pem`, runs:
+
+```
+printf '%s' 'hypersnap-testnet effective_at <height> nonce <nonce>' > challenge.txt && openssl pkeyutl -sign -inkey testnet-validator.pem -rawin -in challenge.txt | xxd -p -c 256
+```
+
+   and posts the 128-hex signature. Never the `.pem`.
+3. The maintainer verifies against the public key from the issue, from any directory:
+
+```
+printf '%s' 'hypersnap-testnet effective_at <height> nonce <nonce>' > challenge.txt && echo "302a300506032b6570032100<64-hex public key>" | xxd -r -p > pub.der && echo "<128-hex signature>" | xxd -r -p > sig.bin && openssl pkeyutl -verify -pubin -keyform DER -inkey pub.der -rawin -in challenge.txt -sigfile sig.bin
+```
+
+   `Signature Verified Successfully` admits the key to the pull request. Anything else
+   stops the batch. The prefix `302a300506032b6570032100` is the fixed DER header of an
+   ed25519 public key.
+
+### 4.4 Readiness before the height (self-reported)
+
+After the pull request merges, each member of the new set pulls, restarts, and posts this
+output in its operator issue, from its repo directory:
+
+```
+git log -1 --format='%h %ci' && docker compose exec hypersnap grep -c "effective_at = <height>" config.toml
+```
+
+The commit must be the merge commit or later, and the count must be 1. This is the
+operator's word, not a proof: it catches a pull made before the merge, which is what
+happened on 2026-12-01. The maintainer moves the height later, in a new pull request
+before the old height, if a member of a set that needs that member for quorum has not posted.
+
+### 4.5 Participation proof after the height (trustless)
+
+Status: WRITTEN. The commit signatures are read with `HubService/GetBlocks` and
+`GetShardChunks` on port 3383 of your own node (done by hand in the 2026-11 rehearsal,
+`docs/rehearsal-2026-11.md`, section F). A tested one-line command is not in this
+runbook yet. This section becomes TESTED when that command runs against a real height
+with output shown.
+
+Your own node verifies every commit against `validators.testnet.toml` before it applies
+it, so a signature it accepted is proof, without trusting the signer or any other operator.
+A new member counts as proven when its key appears in the commit certificates of each
+of shards 0, 1 and 2 after the height. Certificates close as soon as quorum is reached,
+so one missing signature in one block proves nothing; look across a range of blocks.
+
+In a set where every member is needed for quorum, the chain moving at all is the proof:
+each block past 1_225_000 needs testnet-3's signature.
+
+### 4.6 When another node wants to join
+
+A read node joins at any time: section 3, no set change, nothing to announce. It carries
+the newest `validators.testnet.toml` like every other node.
+
+A validator candidate joins as a read node first (section 3), opens an operator issue, and
+passes the key proof (4.3). Then:
+
+| When the candidate is ready | What happens |
+|---|---|
+| Before the next batch is merged | It takes the one open place in that batch, ahead of any extra node on the genesis server |
+| After the batch is merged | It waits for the next batch. A merged entry is not edited to fit it in: operators may already have loaded the file |
+
+One candidate joins per batch, and it replaces a validator on the genesis server instead of
+making the set larger:
+
+| Batch | Set | One node down | Genesis server down |
+|---|---|---|---|
+| 1_550_000 | testnet-0, testnet-1, testnet-2, testnet-3 | keeps going | halts (3 of 4 gone) |
+| next candidate (A) replaces testnet-2 | testnet-0, testnet-1, testnet-3, A | keeps going | halts (2 of 4 gone) |
+| next candidate (B) replaces testnet-1 | testnet-0, testnet-3, A, B | keeps going | keeps going (1 of 4 gone) |
+
+Reason for replacing: a set of 5 needs 4 signatures and still tolerates only one absent
+member, so growing from 4 to 5 adds a node that can fail and no tolerance. The next gain is
+at 7 members, which tolerate 2. A replaced validator keeps running as a read node.
+
+After the pull request with its key merges, the candidate pulls and restarts AGAIN, then
+posts the 4.4 output. A clone or pull made before the merge does not contain its entry; that
+is what halted the chain on 2026-12-01.
 
 ## 5. Upgrades
 
@@ -72,8 +211,8 @@ docker compose pull hypersnap && docker compose up -d && sleep 60 && ./join.sh s
 ```
 
 The `sleep` waits for the node to reopen its database before the status read.
-Downtime is one to two minutes. Nightly test windows are announced in advance with
-the image tag to use and the time to return to `latest`.
+Downtime is one to two minutes. Validators upgrade one at a time, at a time agreed with the
+other operators: below four validators, each one that restarts pauses the chain.
 
 ## 6. Troubleshooting
 

@@ -33,9 +33,10 @@ nodes besides testnet-0.
 | Validator | A machine that stays up, a static IP, UDP 3382 and TCP 3381 open, applying validator set changes before each announced height | 4 vCPU, 8 GB RAM, 100 GB SSD |
 | Read node | A machine that follows the chain and, if you like, serves its API to your own clients | 2 vCPU, 4 GB RAM, 50 GB SSD |
 
-Quorum: with N validators, floor((N-1)/3) may be offline at once. Until there are
-four, the chain halts whenever testnet-0 is down. The first three validator
-operators are therefore the ones who make the testnet real.
+Quorum: with N validators, floor((N-1)/3) may be offline at once. The set
+has three validators, where any one down halts the chain, and four from height
+1_550_000, which tolerate one. Three of those four share the author's server, so the
+chain still halts when that server is down. Two more outside validators remove that.
 
 ## 4. How to join
 
@@ -48,9 +49,9 @@ operators are therefore the ones who make the testnet real.
 
 ## 5. Policies
 
-1. Releases: the testnet runs the stable `latest` image. Nightly windows are
-   announced with a start, an image tag and an end; after the end everyone returns
-   to `latest`.
+1. Releases: the testnet follows upstream's nightly channel,
+   `farcasterorg/hypersnap:nightly-latest` (built from upstream main), since
+   2026-11-29. Read nodes upgrade first, then the validators one at a time.
 2. Resets: the chain may be restarted from a new genesis with seven days notice.
    Nothing on it has value; all data is public and disposable.
 3. Maintainer: the author holds `validators.testnet.toml`. Set changes are pull

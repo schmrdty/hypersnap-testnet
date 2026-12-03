@@ -5,9 +5,10 @@ Keeps the Hypersnap testnet nodes on one host on the newest upstream nightly
 
 ## Why one at a time
 
-With two validators the chain halts whenever either is down. The script recreates one node,
+With fewer than four validators the chain halts whenever any one is down. The script recreates one node,
 waits until it is back at the tip and the chain has moved five blocks, and only then moves on.
-Each validator costs about a minute of halted chain; two at once could cost much more. Read
+Below four validators, each recreate costs about a minute of halted chain. With four, one
+recreate at a time costs none, and two at once still halt it. Read
 nodes go first, so a bad nightly fails on a node whose failure does not stop the chain.
 
 ## What a run does

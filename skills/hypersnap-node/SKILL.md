@@ -51,7 +51,7 @@ repository for the validator conversation.
    node when the set change height arrives.
 4. **State the implications before a stop or restart.** A read node stops serving. A
    validator's absence spends one of the network's tolerated failures: with N validators,
-   floor((N-1)/3) may be down at once; with 1 or 2 validators, one down halts the chain.
+   floor((N-1)/3) may be down at once; with 1 to 3 validators, one down halts the chain.
    To stop a node on purpose use `docker compose stop`, which does not auto-restart.
 5. **UDP 3382 (gossip) must be reachable from the internet; nothing else has to be.** TCP
    3381 is the HTTP API and TCP 3383 is gRPC; the project's run-a-node page keeps both on
