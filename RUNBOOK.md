@@ -159,7 +159,9 @@ they run:
 curl -s https://hst0.schmidtiest.xyz/v1/mesh | python3 -c 'import sys,json; [print(p["consensus_public_key"], any(t["topic"]=="hypersnap/consensus" and t["subscribed"] for t in p["topics"])) for p in json.load(sys.stdin)["peers"]]'
 ```
 
-The new key must show `True`. This would have caught the 2026-12-01 halt two days early. It
+The new key must show `True`. Run it after that node has restarted with the new file: the
+view leaves out every key that is not in the newest set the node loaded, so before that
+restart a new key is missing even when its node is ready. It
 says nothing about a key that was in any earlier set, such as testnet-2: those nodes join
 the channel with an old file too. The maintainer moves the height later, in a new pull request
 before the old height, if a member of a set that needs that member for quorum has not posted.
