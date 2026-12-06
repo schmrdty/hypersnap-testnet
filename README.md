@@ -5,8 +5,8 @@ software is upstream [farcasterorg/hypersnap](https://github.com/farcasterorg/hy
 unchanged; this repository holds only the network file, compose files, a join
 script and the runbook.
 
-Status: running since 2026-11-17 and open for operators, with three validators and a
-fourth from height 1_550_000. The RFC is [issue 1](https://github.com/schmrdty/hypersnap-testnet/issues/1); the rehearsal
+Status: running since 2026-11-17 and open for operators, with four validators since height
+1_550_000 (2026-12-05). The RFC is [issue 1](https://github.com/schmrdty/hypersnap-testnet/issues/1); the rehearsal
 record is `docs/rehearsal-2026-11.md` (two-validator genesis with shard witnesses, a
 read node syncing from block 1, a validator added and removed at announced heights,
 a native account posting a cast). Health page:

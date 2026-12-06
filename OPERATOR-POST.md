@@ -4,7 +4,7 @@ Hypersnap testnet is up.
 
 What it is: a Hypersnap chain with fc_network Testnet, three shards like mainnet, 1 s blocks, genesis 2026-11-17 (second genesis; the first one taught us a bug, farcasterorg/hypersnap issue 88). Accounts are native (custody proof of work, no contract, no fnames). First native FID: 4294967296. Code is upstream farcasterorg/hypersnap:nightly-latest (the nightly channel), unchanged. No value, resettable with 7 days notice.
 
-What exists today: three validators, and a fourth from height 1550000. testnet-0, testnet-1 and testnet-2 (the fourth) are mine, on one server. testnet-3 is run by an outside operator on their own host. Public API: https://hst0.schmidtiest.xyz/v1/info. Health page: https://snapdiff.schmidtiest.xyz/?net=testnet
+What exists today: four validators since height 1550000 (2026-12-05). testnet-0, testnet-1 and testnet-2 are mine, on one server. testnet-3 is run by an outside operator on their own host. Public API: https://hst0.schmidtiest.xyz/v1/info. Health page: https://snapdiff.schmidtiest.xyz/?net=testnet
 
 What I am looking for, in this order:
 1. Two more validators on their own hosts. With four total the chain survives one being down, but three of the four share my server, so it still halts when that server does. Each new outside validator replaces one of mine; two more fix that. Needs 4 vCPU, 8 GB RAM, 100 GB SSD, static IPv4, UDP 3382 and TCP 3381 open, always on.

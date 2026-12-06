@@ -26,7 +26,7 @@ validator set, releases and resets.
 
 | Parameter | Value |
 |---|---|
-| Network | `Testnet` (FarcasterNetwork 2); messages must be signed for network 2 |
+| Network | `Testnet` (FarcasterNetwork 2). Native registrations must be signed for network 2; other messages are accepted when signed for any network except None (only mainnet nodes reject other networks). Sign for 2 |
 | Shards | 0 (block), 1 and 2 (data) |
 | Block time | 1 s (consensus default) |
 | Genesis | 2026-11-17 about 16:45 UTC, second genesis |

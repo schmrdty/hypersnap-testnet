@@ -9,7 +9,7 @@ Until then treat each step as a draft.
 | Item | Value |
 |---|---|
 | Protocol | Hypersnap (farcasterorg/hypersnap), image `farcasterorg/hypersnap:nightly-latest` (upstream nightly channel) |
-| `fc_network` | `Testnet` (FarcasterNetwork value 2); messages must be signed for network 2 |
+| `fc_network` | `Testnet` (FarcasterNetwork value 2). Native registrations must be signed for network 2 (`native_registration.rs`); other messages are accepted when signed for any network except None, because only a mainnet node rejects other networks (`validations/message.rs`). Sign for 2 |
 | Shards | 0 (block shard), 1 and 2 (data shards), same layout as mainnet |
 | Accounts | Native registration from block 1: an account is created with a custody proof of work, no contract, FIDs start at 2^32 |
 | Chain data imported | None. No L1 or L2 RPC, fnames disabled |

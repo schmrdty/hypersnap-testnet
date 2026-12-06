@@ -34,9 +34,8 @@ nodes besides testnet-0.
 | Read node | A machine that follows the chain and, if you like, serves its API to your own clients | 2 vCPU, 4 GB RAM, 50 GB SSD |
 
 Quorum: with N validators, floor((N-1)/3) may be offline at once. The set
-has three validators, where any one down halts the chain, and four from height
-1_550_000, which tolerate one. Three of those four share the author's server, so the
-chain still halts when that server is down. Two more outside validators remove that.
+has four validators since height 1_550_000 (2026-12-05), which tolerate one. Three of
+those four share the author's server, so the chain still halts when that server is down. Two more outside validators remove that.
 
 ## 4. How to join
 
