@@ -84,13 +84,19 @@ services:
     restart: always
     # Log limits. Without them Docker keeps one file per container for ever: a testnet node
     # writes about 3 GB a day, which filled 27 GB per validator in eight days on the first
-    # server. Five files of 200 MB hold several hours, enough to read back an incident.
+    # server. During an incident it writes faster: about 410 MB an hour on 2026-12-05, when
+    # five files of 200 MB held only 2.5 hours and the start of the shard 1 slowdown was gone
+    # before anyone looked (docs/incident-2026-12-05-shard1.md). 100 files of 200 MB hold about
+    # two days at that rate and about a week at the normal rate. compress gzips every file but
+    # the current one (about 20 times smaller on these logs), so they take about 1.2 GB of disk,
+    # and `docker compose logs` still reads them. The limit counts uncompressed size.
     # Changing these needs `docker compose up -d` (a recreate); `restart` does not apply them.
     logging:
       driver: json-file
       options:
         max-size: "200m"
-        max-file: "5"
+        max-file: "100"
+        compress: "true"
     ports:
       - "3381:3381/tcp"
       - "3382:3382/udp"

@@ -163,8 +163,37 @@ The new key must show `True`. Run it after that node has restarted with the new 
 view leaves out every key that is not in the newest set the node loaded, so before that
 restart a new key is missing even when its node is ready. It
 says nothing about a key that was in any earlier set, such as testnet-2: those nodes join
-the channel with an old file too. The maintainer moves the height later, in a new pull request
-before the old height, if a member of a set that needs that member for quorum has not posted.
+the channel with an old file too.
+
+Every member loaded the new file: crawl from the NEW member's node. A node answers mesh
+diagnostics only from keys in the newest set it loaded (`set_validator_peers` in the
+Hypersnap source, 0.17.22), so a member still on the old file does not answer the new key.
+From the new member's host (its API port in place of 3381):
+
+```
+curl -s "localhost:3381/v1/mesh?crawl=true" | python3 -c 'import sys,json; m=json.load(sys.stdin); print(len(m["nodes"]), "answered; missing:", [u["peer_id"][-6:] for u in m["unreachable"]])'
+```
+
+Every member of the new set must answer, and `missing` must be empty. On 2026-12-05 this
+showed testnet-3 missing hours before the height. When the new member is the maintainer's
+node the maintainer runs it; otherwise the new member posts the output.
+
+Every new member is in sync on every shard: a member behind on a shard cannot vote on that
+shard, and with a member of the old set on the old file that can be enough to stall it. Each
+new member posts, from its host:
+
+```
+curl -s localhost:3381/v1/info | python3 -c 'import sys,json; d=json.load(sys.stdin); print([(s["shardId"], s["maxHeight"]) for s in sorted(d["shardInfos"], key=lambda s: s["shardId"])])'
+```
+
+Every shard must be within 10 blocks of https://hst0.schmidtiest.xyz/v1/info read at the same
+time. On 2026-12-05 testnet-2 was about 15,000 blocks behind on shard 1 at the height, and
+shard 1 ran at about one block in 25 seconds for 1 hour 45 minutes
+(`docs/incident-2026-12-05-shard1.md`).
+
+The maintainer moves the height later, in a new pull request before the old height, if a
+member of a set that needs that member for quorum has not posted, is missing from the crawl,
+or is behind on any shard.
 
 ### 4.5 Participation proof after the height (trustless)
 
@@ -228,6 +257,37 @@ docker compose pull hypersnap && docker compose up -d && sleep 60 && ./join.sh s
 The `sleep` waits for the node to reopen its database before the status read.
 Downtime is one to two minutes. Validators upgrade one at a time, at a time agreed with the
 other operators: below four validators, each one that restarts pauses the chain.
+
+### 5.1 Logs
+
+Keep enough log to read back an incident: the start of one is the part that matters, and it
+is the first to go. The compose files keep 100 files of 200 MB, gzipped except the current
+one: about two days at incident volume (410 MB an hour on 2026-12-05) and about a week at
+normal volume, in about 1.2 GB of disk. A node created before 2026-12-05 keeps 5 files (about
+2.5 hours at incident volume). To change it, from the repo directory (the first command saves
+the current log, because a recreate deletes it):
+
+```
+docker compose logs --no-log-prefix hypersnap | gzip > ~/hypersnap-$(date -u +%Y%m%dT%H%M%SZ).log.gz && sed -i 's/^\( *\)max-file: "5"$/\1max-file: "100"\n\1compress: "true"/' docker-compose.yml && grep -A2 'max-file' docker-compose.yml
+```
+
+Then recreate, keeping the image it runs now (`--pull never`):
+
+```
+docker compose up -d --pull never && sleep 60 && ./join.sh status
+```
+
+The `sleep` waits for the node to reopen its database. A validator agrees the time with the
+other operators first, as for an upgrade.
+
+Any recreate (`up -d` after a change, `--force-recreate`, `down`) deletes the container's log;
+`restart` keeps it. Save it first with the first command above. `tools/nightly-follow` does
+this itself before each upgrade, into `/var/log/hypersnap-archive/`. After an incident, save the
+window at once, before rotation reaches it:
+
+```
+docker compose logs --no-log-prefix --since <start, e.g. 2026-12-05T18:45:00Z> hypersnap | gzip > ~/incident-$(date -u +%Y%m%d).log.gz
+```
 
 ## 6. Troubleshooting
 

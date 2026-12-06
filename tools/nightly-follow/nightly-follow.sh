@@ -13,7 +13,8 @@
 #   2. Pulls IMAGE. If every node already runs the pulled image, exits (the usual case).
 #   3. Refuses to start while the chain is not moving or a node is not answering: an upgrade
 #      during a halt cannot be judged and can make the halt worse.
-#   4. For each node in NODES order whose container runs an older image: recreates it with
+#   4. For each node in NODES order whose container runs an older image: saves the container's
+#      whole log to LOG_ARCHIVE (a recreate deletes it, see below), then recreates it with
 #      `docker compose up -d --pull never`, then waits up to NODE_TIMEOUT seconds until the
 #      container is running, it answers with a version, its shards are within TOLERANCE blocks
 #      of the highest node, and the chain tip has moved at least 5 blocks past where it stood
@@ -22,10 +23,16 @@
 #      their image), records the bad image id in STATE_DIR so the next runs skip it until a
 #      newer nightly is pulled, and exits non-zero so the systemd unit shows failed.
 #
+# Why the log archive: Docker deletes a container's log together with the container, so every
+# recreate wipes that node's history, however high the compose log limits are. On 2026-12-05 the
+# start of a shard 1 slowdown was gone before anyone looked (docs/incident-2026-12-05-shard1.md).
+# Each archive file holds one container's life, from its creation to its recreate.
+#
 # Configuration: /etc/default/nightly-follow (see nightly-follow.env.example).
 #   NODES="project:/path/to/docker-compose.yml:api_port ..."  in upgrade order, read nodes first
 #   IMAGE  default farcasterorg/hypersnap:nightly-latest (must match the compose files' image)
 #   NODE_TIMEOUT default 300, TOLERANCE default 5, STATE_DIR default /var/lib/nightly-follow
+#   LOG_ARCHIVE default /var/log/hypersnap-archive, LOG_KEEP_DAYS default 14
 #
 # Usage:
 #   nightly-follow.sh            pull and upgrade what is behind
@@ -46,6 +53,8 @@ NODE_TIMEOUT="${NODE_TIMEOUT:-300}"
 TOLERANCE="${TOLERANCE:-5}"
 STATE_DIR="${STATE_DIR:-/var/lib/nightly-follow}"
 FORCE="${FORCE:-0}"
+LOG_ARCHIVE="${LOG_ARCHIVE:-/var/log/hypersnap-archive}"
+LOG_KEEP_DAYS="${LOG_KEEP_DAYS:-14}"
 : "${NODES:?set NODES in $CONF: project:compose_file:api_port entries, read nodes first}"
 
 log() { echo "[nightly-follow] $*"; }
@@ -84,6 +93,22 @@ at_tip() {
     done
     [ $(( best - h )) -le "$TOLERANCE" ] || return 1
   done
+}
+
+# Save node $1's whole container log, gzipped, before a recreate deletes it, then delete archive
+# files older than LOG_KEEP_DAYS. nice keeps gzip from competing with the validators on this host.
+# A failed save is logged and does not block the upgrade: a stale node is worse than a lost log.
+archive_logs() {
+  local n="$1" c d f
+  c="$(container "$n")"; [ -n "$c" ] || return 0
+  d="$LOG_ARCHIVE/$(proj "$n")"; f="$d/$(date -u +%Y%m%dT%H%M%SZ)-${c:0:12}.log.gz"
+  mkdir -p "$d"
+  if docker logs "$c" 2>&1 | nice -n 19 gzip > "$f"; then
+    log "$(proj "$n"): log saved to $f ($(du -h "$f" | cut -f1))"
+  else
+    log "$(proj "$n"): saving the log failed; continuing"
+  fi
+  find "$d" -name '*.log.gz' -mtime +"$LOG_KEEP_DAYS" -delete 2>/dev/null || true
 }
 
 check() {
@@ -147,6 +172,7 @@ main() {
     log "$(proj "$n"): version $v0 image ${old:7:12} -> ${new:7:12}, chain tip $tip0"
     # FORCE: compose skips a recreate when image and config are unchanged, so ask for one.
     if [ "$FORCE" = 1 ]; then recreate="--force-recreate"; else recreate=""; fi
+    archive_logs "$n"
     # shellcheck disable=SC2086
     docker compose -p "$(proj "$n")" -f "$(file "$n")" up -d --pull never $recreate hypersnap >/dev/null 2>&1
     if wait_healthy "$n" "$since" "$tip0"; then
@@ -158,6 +184,7 @@ main() {
     : > "$STATE_DIR/held-${new#sha256:}"
     if [ -n "$old" ]; then
       docker tag "$old" "$IMAGE"
+      archive_logs "$n"
       docker compose -p "$(proj "$n")" -f "$(file "$n")" up -d --pull never --force-recreate hypersnap >/dev/null 2>&1 || true
       docker tag "$new" "$IMAGE"
       wait_healthy "$n" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(tip)" && log "$(proj "$n"): back on ${old:7:12}" || log "$(proj "$n"): STILL UNHEALTHY after rollback; needs a person"
